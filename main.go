@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // LrcLibResponse 表示LRCLIB API的响应结构
@@ -124,6 +125,48 @@ func getLyricsByID(id int) (*LrcLibResponse, error) {
 	return &result, nil
 }
 
+// saveLyricsToFile 保存歌词到本地文件
+func saveLyricsToFile(lyrics *LrcLibResponse, format string) error {
+	// 清理文件名中的特殊字符
+	cleanTrackName := cleanFileName(lyrics.TrackName)
+	cleanArtistName := cleanFileName(lyrics.ArtistName)
+	
+	var content, filename string
+	
+	switch format {
+	case "synced":
+		content = lyrics.SyncedLyrics
+		filename = fmt.Sprintf("%s - %s.lrc", cleanTrackName, cleanArtistName)
+	case "plain":
+		fallthrough
+	default:
+		content = lyrics.PlainLyrics
+		filename = fmt.Sprintf("%s - %s.txt", cleanTrackName, cleanArtistName)
+	}
+	
+	// 将歌词写入文件
+	err := os.WriteFile(filename, []byte(content), 0644)
+	if err != nil {
+		return fmt.Errorf("保存文件失败: %w", err)
+	}
+	
+	fmt.Printf("歌词已保存到: %s\n", filename)
+	return nil
+}
+
+// cleanFileName 清理文件名中的特殊字符
+func cleanFileName(fileName string) string {
+	// 替换不安全的文件名字符
+	invalidChars := []string{"<", ">", ":", "\"", "|", "?", "*", "/", "\\"}
+	cleanName := fileName
+	
+	for _, char := range invalidChars {
+		cleanName = strings.ReplaceAll(cleanName, char, "_")
+	}
+	
+	return cleanName
+}
+
 func main() {
 	// 检查命令行参数
 	if len(os.Args) < 2 {
@@ -131,6 +174,7 @@ func main() {
 		fmt.Println("  Search lyrics by track/artist/album: go run main.go search <track_name> <artist_name> [album_name]")
 		fmt.Println("  Search lyrics by keyword: go run main.go keyword <query>")
 		fmt.Println("  Get lyrics by ID: go run main.go get <id>")
+		fmt.Println("  Save lyrics to file (plain text): go run main.go get <id> --save [plain|synced]")
 		os.Exit(1)
 	}
 
@@ -146,8 +190,11 @@ func main() {
 		trackName := os.Args[2]
 		artistName := os.Args[3]
 		var albumName string
-		if len(os.Args) > 4 {
-			albumName = os.Args[4]
+		if len(os.Args) >= 5 {
+			// 检查第5个参数是否是保存选项，如果是则忽略
+			if os.Args[4] != "--save" && os.Args[4] != "-s" {
+				albumName = os.Args[4]
+			}
 		}
 		
 		fmt.Printf("Searching: %s by %s (Album: %s)\n", trackName, artistName, albumName)
@@ -181,6 +228,12 @@ func main() {
 		}
 		
 		keyword := os.Args[2]
+		// 检查第3个参数是否是保存选项，如果是则忽略
+		if len(os.Args) >= 4 && (os.Args[3] == "--save" || os.Args[3] == "-s") {
+			fmt.Printf("Keyword search does not support saving. Use 'get' command to save lyrics.\n")
+			os.Exit(1)
+		}
+		
 		fmt.Printf("Searching by keyword: %s\n", keyword)
 		results, err := searchLyricsByKeyword(keyword)
 		if err != nil {
@@ -236,6 +289,23 @@ func main() {
 		fmt.Println(result.SyncedLyrics)
 		fmt.Println("\nPlain Lyrics:")
 		fmt.Println(result.PlainLyrics)
+		
+		// 检查是否有保存选项
+		if len(os.Args) >= 4 {
+			saveOption := os.Args[3]
+			if saveOption == "--save" || saveOption == "-s" {
+				format := "plain" // 默认格式
+				if len(os.Args) >= 5 {
+					format = os.Args[4] // 用户指定格式
+				}
+				
+				err := saveLyricsToFile(result, format)
+				if err != nil {
+					fmt.Printf("保存歌词失败: %v\n", err)
+					os.Exit(1)
+				}
+			}
+		}
 		
 	default:
 		fmt.Printf("Unknown command: %s\n", command)

@@ -7,6 +7,7 @@
 - 搜索歌曲的歌词（通过歌曲名、艺术家名和可选的专辑名）
 - 通过关键词搜索歌词
 - 通过 LRCLIB ID 获取歌词
+- 保存歌词到本地文件
 
 ## 安装
 
@@ -52,6 +53,20 @@ go run main.go get <id>
 
 ```bash
 go run main.go get 13065187
+```
+
+### 保存歌词到本地
+
+通过ID获取歌词时支持保存选项，使用 `--save` 或 `-s` 参数：
+
+- 保存为纯文本格式（默认）：`--save` 或 `-s`
+- 保存为同步LRC格式：`--save synced` 或 `-s synced`
+
+例如：
+
+```bash
+# 通过ID获取并保存歌词
+go run main.go get 15850 --save
 ```
 
 ## 命令说明
