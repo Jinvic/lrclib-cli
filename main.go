@@ -29,15 +29,44 @@ const (
 	baseURL = "https://lrclib.net/api"
 )
 
-// searchLyrics 搜索歌词
-func searchLyrics(trackName, artistName, albumName string) ([]LrcLibResponse, error) {
-	// 构建搜索URL，albumName是可选的
+// searchLyricsByTrackArtistAlbum 根据音轨、艺术家和专辑搜索歌词
+func searchLyricsByTrackArtistAlbum(trackName, artistName, albumName string) ([]LrcLibResponse, error) {
 	params := url.Values{}
 	params.Add("track_name", trackName)
 	params.Add("artist_name", artistName)
 	if albumName != "" {
 		params.Add("album_name", albumName)
 	}
+	
+	searchURL := fmt.Sprintf("%s/search?%s", baseURL, params.Encode())
+
+	resp, err := http.Get(searchURL)
+	if err != nil {
+		return nil, fmt.Errorf("请求失败: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("API返回错误状态码: %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("读取响应失败: %w", err)
+	}
+
+	var results LrcLibSearchResponse
+	if err := json.Unmarshal(body, &results); err != nil {
+		return nil, fmt.Errorf("解析JSON失败: %w", err)
+	}
+
+	return results, nil
+}
+
+// searchLyricsByKeyword 通过关键词搜索歌词
+func searchLyricsByKeyword(keyword string) ([]LrcLibResponse, error) {
+	params := url.Values{}
+	params.Add("q", keyword)  // 根据LRCLIB文档，q参数用于关键词搜索
 	
 	searchURL := fmt.Sprintf("%s/search?%s", baseURL, params.Encode())
 
@@ -99,7 +128,8 @@ func main() {
 	// 检查命令行参数
 	if len(os.Args) < 2 {
 		fmt.Println("Usage:")
-		fmt.Println("  Search lyrics: go run main.go search <track_name> <artist_name> [album_name]")
+		fmt.Println("  Search lyrics by track/artist/album: go run main.go search <track_name> <artist_name> [album_name]")
+		fmt.Println("  Search lyrics by keyword: go run main.go keyword <query>")
 		fmt.Println("  Get lyrics by ID: go run main.go get <id>")
 		os.Exit(1)
 	}
@@ -121,9 +151,40 @@ func main() {
 		}
 		
 		fmt.Printf("Searching: %s by %s (Album: %s)\n", trackName, artistName, albumName)
-		results, err := searchLyrics(trackName, artistName, albumName)
+		results, err := searchLyricsByTrackArtistAlbum(trackName, artistName, albumName)
 		if err != nil {
 			fmt.Printf("Search failed: %v\n", err)
+			os.Exit(1)
+		}
+		
+		if len(results) == 0 {
+			fmt.Println("No lyrics found")
+			return
+		}
+		
+		fmt.Printf("Found %d result(s):\n", len(results))
+		for i, result := range results {
+			fmt.Printf("\n--- Result %d ---\n", i+1)
+			fmt.Printf("ID: %d\n", result.ID)
+			fmt.Printf("Track: %s\n", result.TrackName)
+			fmt.Printf("Artist: %s\n", result.ArtistName)
+			fmt.Printf("Album: %s\n", result.AlbumName)
+			fmt.Printf("Duration: %.2f seconds\n", result.Duration)
+			fmt.Printf("Instrumental: %t\n", result.Instrumental)
+			fmt.Printf("Lyrics preview: %.100s...\n", result.PlainLyrics)
+		}
+		
+	case "keyword":
+		if len(os.Args) < 3 {
+			fmt.Println("Keyword search requires 1 argument: query")
+			os.Exit(1)
+		}
+		
+		keyword := os.Args[2]
+		fmt.Printf("Searching by keyword: %s\n", keyword)
+		results, err := searchLyricsByKeyword(keyword)
+		if err != nil {
+			fmt.Printf("Keyword search failed: %v\n", err)
 			os.Exit(1)
 		}
 		
@@ -179,7 +240,8 @@ func main() {
 	default:
 		fmt.Printf("Unknown command: %s\n", command)
 		fmt.Println("Usage:")
-		fmt.Println("  Search lyrics: go run main.go search <track_name> <artist_name> [album_name]")
+		fmt.Println("  Search lyrics by track/artist/album: go run main.go search <track_name> <artist_name> [album_name]")
+		fmt.Println("  Search lyrics by keyword: go run main.go keyword <query>")
 		fmt.Println("  Get lyrics by ID: go run main.go get <id>")
 		os.Exit(1)
 	}
